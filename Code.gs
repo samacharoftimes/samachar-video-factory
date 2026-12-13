@@ -291,7 +291,8 @@ function cleanProperties_() {
   var keys = Object.keys(all);
   for (var i = 0; i < keys.length; i++) {
     var key = keys[i];
-    if (isLegacyDynamicPropertyKey_(key)) {
+    if (isLegacyDynamicPropertyKey_(key)
+        || (/^STATE_/i.test(key) && [STATE_SEEN_TITLES_KEY, STATE_DAILY_COUNTS_KEY, STATE_COOLDOWNS_KEY].indexOf(key) === -1)) {
       try {
         props.deleteProperty(key);
         removed.push(key);
@@ -345,7 +346,7 @@ function getConfig() {
     TELEGRAM_TOKEN: readProp_('TELEGRAM_TOKEN', readProp_('TG_TOKEN', '')),
     ADMIN_CHAT_ID: readProp_('ADMIN_CHAT_ID', readProp_('TELEGRAM_CHAT_ID', DEFAULT_ADMIN_CHAT_ID)),
     GEMINI_API_KEY: readProp_('GEMINI_API_KEY', readProp_('GEMINI_KEY', readProp_('GEMINI_API_KEY_1', ''))),
-    BLOG_ID: readProp_('BLOG_ID', ''),
+    BLOG_ID: readProp_('BLOG_ID', readProp_('BLOGGER_BLOG_ID', '')),
     BLOG_URL: readProp_('BLOG_URL', DEFAULT_BLOG_URL),
     FB_PAGE_ID: readProp_('FB_PAGE_ID', ''),
     FB_PAGE_ACCESS_TOKEN: readProp_('FB_PAGE_ACCESS_TOKEN', readProp_('META_ACCESS_TOKEN', '')),
@@ -356,7 +357,7 @@ function getConfig() {
     X_REFRESH_TOKEN: readProp_('X_REFRESH_TOKEN', ''),
     GITHUB_TOKEN: readProp_('GITHUB_TOKEN', ''),
     GITHUB_REPO: readProp_('GITHUB_REPO', DEFAULT_GITHUB_REPO),
-    WEB_APP_EXEC_URL: ensureWebAppExecUrl_(),
+    WEB_APP_EXEC_URL: ensureWebAppExecUrl_(readProp_('WEB_APP_URL', '')),
     BLOGGER_ACCESS_TOKEN: readProp_('BLOGGER_ACCESS_TOKEN', ''),
     GOOGLE_ACCESS_TOKEN: readProp_('GOOGLE_ACCESS_TOKEN', ''),
     GOOGLE_CLIENT_ID: readProp_('GOOGLE_CLIENT_ID', ''),
