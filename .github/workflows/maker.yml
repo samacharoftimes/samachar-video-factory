@@ -1,0 +1,99 @@
+name: Maker 3D Reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Reel topic / headline"
+        required: false
+        default: "आज की बड़ी खबर"
+      category:
+        description: "News category"
+        required: false
+        default: "India"
+      blog_url:
+        description: "Blogger article URL"
+        required: false
+        default: ""
+  repository_dispatch:
+    types: [make-reel]
+  schedule:
+    - cron: "0 */3 * * *"
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: maker-3d-reel
+  cancel-in-progress: false
+
+jobs:
+  build-reel:
+    name: Render and publish 9:16 3D reel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-devanagari
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Self-check pipeline
+        run: python generate_video.py --self-check
+
+      - name: Render and publish 3D reel
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REEL_RELEASE_TAG: reels-latest
+        run: |
+          python generate_video.py \
+            --topic "${{ github.event.inputs.topic || github.event.client_payload.topic || 'आज की बड़ी खबर' }}" \
+            --category "${{ github.event.inputs.category || github.event.client_payload.category || 'India' }}" \
+            --blog-url "${{ github.event.inputs.blog_url || github.event.client_payload.blog_url || '' }}"
+
+      - name: Report artifact
+        if: always()
+        run: |
+          if [ -f final_reel.mp4 ]; then
+            ls -lh final_reel.mp4
+            echo "### Rendered 3D reel" >> "$GITHUB_STEP_SUMMARY"
+            echo "Download **rendered-3d-reel** from the workflow artifacts." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No final_reel.mp4 produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload rendered 3D reel artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-3d-reel
+          path: final_reel.mp4
+          if-no-files-found: warn
+          retention-days: 14

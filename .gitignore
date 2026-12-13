@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+final_reel.mp4
+.gemini_models_cache.json
+samachar_gemini_models.json
+.env
+.DS_Store
