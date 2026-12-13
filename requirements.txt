@@ -1,5 +1,15 @@
-Pillow>=10.0.0
-numpy>=1.26.0
+# Samachar Of Times — viral vertical Reels pipeline
+edge-tts>=6.1.9
+gTTS>=2.5.1
 requests>=2.31.0
+
+# Rendering (MoviePy 1.0.3 requires NumPy < 2 for its legacy API;
+# generate_video.py also patches the aliases when NumPy 2 is present)
+moviepy==1.0.3
+numpy>=1.24.0,<2.0
+Pillow>=10.0.0
+
+# YouTube Shorts upload
 google-api-python-client>=2.100.0
 google-auth>=2.23.0
+google-auth-oauthlib>=1.1.0

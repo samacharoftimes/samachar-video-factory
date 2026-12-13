@@ -1,99 +1,198 @@
-name: Maker 3D Reel
+name: Samachar Of Times 3D Reel Factory
 
 on:
+  repository_dispatch:
+    types: [generate-video, make_news_short, generate-short]
   workflow_dispatch:
     inputs:
-      topic:
-        description: "Reel topic / headline"
+      headline:
+        description: "Hindi/Hinglish headline"
         required: false
-        default: "आज की बड़ी खबर"
+        type: string
+        default: "भारत में तकनीक का नया युग"
+      script_text:
+        description: "Hindi/Hinglish voiceover script"
+        required: false
+        type: string
+        default: "नमस्कार, समाचार ऑफ टाइम्स में आपका स्वागत है। आज की सबसे बड़ी खबर पर नजर डालते हैं। इस खबर से जुड़ी हर नई जानकारी के लिए हमारे चैनल को सब्सक्राइब करें।"
       category:
-        description: "News category"
+        description: "Tech, Astrology, Finance, Business, Sports, Entertainment..."
         required: false
-        default: "India"
-      blog_url:
-        description: "Blogger article URL"
+        type: string
+        default: "Tech"
+      image_urls:
+        description: "Comma/newline separated image URLs or local paths"
         required: false
+        type: string
         default: ""
-  repository_dispatch:
-    types: [make-reel]
-  schedule:
-    - cron: "0 */3 * * *"
+      publish_ig_reel:
+        description: "Publish to Instagram Reels (auto-enabled for standard news categories)"
+        required: false
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+      music_path:
+        description: "Optional path to a music file inside the repo"
+        required: false
+        type: string
+        default: ""
+      blog_url:
+        description: "Blog URL used in the YouTube/Instagram description"
+        required: false
+        type: string
+        default: "https://samacharoftimes.blogspot.com"
+      dry_run:
+        description: "Render and validate only; skip YouTube/Instagram"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
-  actions: read
 
 concurrency:
-  group: maker-3d-reel
+  group: viral-reel-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-reel:
-    name: Render and publish 9:16 3D reel
+  build-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
-      - name: Checkout
+      - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
 
-      - name: Install system dependencies
+      - name: Install ffmpeg and Noto fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-devanagari
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-extra libraqm0
 
-      - name: Install Python dependencies
+      - name: Install Python packages
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Self-check pipeline
-        run: python generate_video.py --self-check
+      - name: Verify Hindi font and ffmpeg
+        run: |
+          ffmpeg -version | head -1
+          FONT_PATH=$(fc-match -f '%{file}' 'Noto Sans Devanagari:bold')
+          echo "Devanagari font: $FONT_PATH"
+          test -f "$FONT_PATH"
+          case "$FONT_PATH" in
+            *Devanagari*) ;;
+            *) echo "Noto Sans Devanagari is not installed"; exit 1 ;;
+          esac
 
-      - name: Render and publish 3D reel
+      - name: Validate pipeline payloads
+        run: python generate_video.py --self-test
+
+      - name: Resolve payload and workflow inputs
+        env:
+          PAYLOAD_HEADLINE: ${{ github.event.client_payload.headline || github.event.client_payload.title || '' }}
+          PAYLOAD_SCRIPT: ${{ github.event.client_payload.script_text || github.event.client_payload.script || '' }}
+          PAYLOAD_CATEGORY: ${{ github.event.client_payload.category || '' }}
+          PAYLOAD_IMAGE_URLS: ${{ github.event.client_payload.image_urls || github.event.client_payload.image_url || '' }}
+          PAYLOAD_PUBLISH_IG_REEL: ${{ github.event.client_payload.publish_ig_reel || '' }}
+          PAYLOAD_BLOG_URL: ${{ github.event.client_payload.blog_url || '' }}
+          PAYLOAD_MUSIC_PATH: ${{ github.event.client_payload.music_path || '' }}
+          PAYLOAD_DRY_RUN: ${{ github.event.client_payload.dry_run || '' }}
+          INPUT_HEADLINE: ${{ github.event.inputs.headline || '' }}
+          INPUT_SCRIPT: ${{ github.event.inputs.script_text || '' }}
+          INPUT_CATEGORY: ${{ github.event.inputs.category || '' }}
+          INPUT_IMAGE_URLS: ${{ github.event.inputs.image_urls || '' }}
+          INPUT_PUBLISH_IG_REEL: ${{ github.event.inputs.publish_ig_reel || '' }}
+          INPUT_BLOG_URL: ${{ github.event.inputs.blog_url || '' }}
+          INPUT_MUSIC_PATH: ${{ github.event.inputs.music_path || '' }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run || '' }}
+        run: |
+          HEADLINE="${PAYLOAD_HEADLINE:-${INPUT_HEADLINE:-Samachar Of Times Viral Update}}"
+          SCRIPT_TEXT="${PAYLOAD_SCRIPT:-${INPUT_SCRIPT:-}}"
+          CATEGORY="${PAYLOAD_CATEGORY:-${INPUT_CATEGORY:-Tech}}"
+          IMAGE_URLS="${PAYLOAD_IMAGE_URLS:-${INPUT_IMAGE_URLS:-}}"
+          PUBLISH_IG_REEL="${PAYLOAD_PUBLISH_IG_REEL:-${INPUT_PUBLISH_IG_REEL:-}}"
+          BLOG_URL="${PAYLOAD_BLOG_URL:-${INPUT_BLOG_URL:-https://samacharoftimes.blogspot.com}}"
+          MUSIC_PATH="${PAYLOAD_MUSIC_PATH:-${INPUT_MUSIC_PATH:-}}"
+          DRY_RUN="${PAYLOAD_DRY_RUN:-${INPUT_DRY_RUN:-false}}"
+
+          case "${CATEGORY,,}" in
+            *india*|*world*|*tech*|*technology*|*entertainment*|*sport*|*cricket*|*business*|*financ*|*politic*|*astrolog*|*bollywood*)
+              PUBLISH_IG_REEL=true
+              VIDEO_ELIGIBLE=true
+              ;;
+            *)
+              VIDEO_ELIGIBLE=false
+              if [ -z "$PUBLISH_IG_REEL" ]; then PUBLISH_IG_REEL=false; fi
+              ;;
+          esac
+
+          {
+            echo "HEADLINE=$HEADLINE"
+            echo "CATEGORY=$CATEGORY"
+            echo "PUBLISH_IG_REEL=$PUBLISH_IG_REEL"
+            echo "VIDEO_ELIGIBLE=$VIDEO_ELIGIBLE"
+            echo "BLOG_URL=$BLOG_URL"
+            echo "MUSIC_PATH=$MUSIC_PATH"
+            echo "DRY_RUN=$DRY_RUN"
+            echo "SCRIPT_TEXT<<__SCRIPT_EOF__"
+            printf '%s\n' "$SCRIPT_TEXT"
+            echo "__SCRIPT_EOF__"
+            echo "IMAGE_URLS<<__IMAGES_EOF__"
+            printf '%s\n' "$IMAGE_URLS"
+            echo "__IMAGES_EOF__"
+          } >> "$GITHUB_ENV"
+
+      - name: Skip non-video category
+        if: env.VIDEO_ELIGIBLE != 'true'
+        run: echo "Skipping render for $CATEGORY; not a standard news category."
+
+      - name: Generate and publish viral reel
+        if: env.VIDEO_ELIGIBLE == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+          GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
-          IG_USER_ID: ${{ secrets.IG_USER_ID }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          META_COOLDOWN: ${{ secrets.META_COOLDOWN }}
+          META_COOLDOWN_UNTIL: ${{ secrets.META_COOLDOWN_UNTIL }}
+          ENABLE_VEO: ${{ secrets.ENABLE_VEO }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REEL_RELEASE_TAG: reels-latest
-        run: |
-          python generate_video.py \
-            --topic "${{ github.event.inputs.topic || github.event.client_payload.topic || 'आज की बड़ी खबर' }}" \
-            --category "${{ github.event.inputs.category || github.event.client_payload.category || 'India' }}" \
-            --blog-url "${{ github.event.inputs.blog_url || github.event.client_payload.blog_url || '' }}"
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python generate_video.py
 
-      - name: Report artifact
+      - name: Verify rendered MP4
         if: always()
         run: |
           if [ -f final_reel.mp4 ]; then
-            ls -lh final_reel.mp4
-            echo "### Rendered 3D reel" >> "$GITHUB_STEP_SUMMARY"
-            echo "Download **rendered-3d-reel** from the workflow artifacts." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No final_reel.mp4 produced." >> "$GITHUB_STEP_SUMMARY"
+            ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,pix_fmt,r_frame_rate \
+              -show_entries format=duration,size -of default=noprint_wrappers=1 final_reel.mp4
           fi
 
-      - name: Upload rendered 3D reel artifact
+      - name: Upload rendered reel artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rendered-3d-reel
           path: final_reel.mp4
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
